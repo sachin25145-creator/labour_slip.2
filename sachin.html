@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Labour Payment Slip</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+
+body{
+font-family:Arial;
+background:#f2f2f2;
+text-align:center;
+margin:0;
+padding:20px;
+}
+
+.container{
+background:#fff;
+width:420px;
+margin:auto;
+padding:15px;
+border:2px solid black;
+border-radius:10px;
+}
+
+input,select{
+width:92%;
+padding:10px;
+margin:6px 0;
+font-size:15px;
+border:1px solid #999;
+border-radius:5px;
+}
+
+button{
+padding:10px 15px;
+margin:5px;
+cursor:pointer;
+font-weight:bold;
+}
+
+#slip{
+margin-top:15px;
+padding:12px;
+border:2px dashed black;
+background:#fff;
+text-align:left;
+}
+
+.header{
+display:flex;
+align-items:center;
+gap:10px;
+}
+
+.header img{
+width:60px;
+height:60px;
+object-fit:cover;
+}
+
+.header h3{
+margin:0;
+font-size:17.5px;
+line-height:1.3;
+}
+
+.status-box{
+padding:10px;
+margin-top:10px;
+text-align:center;
+font-weight:bold;
+font-size:18px;
+}
+
+.remaining{
+background:#ffe5e5;
+color:red;
+}
+
+.dues{
+background:#ffcccc;
+color:#b30000;
+}
+
+.paid{
+background:#e5ffe5;
+color:green;
+}
+
+.sign-box{
+text-align:center;
+margin-top:15px;
+}
+
+.history-item{
+border:1px solid black;
+padding:5px;
+margin:5px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>LABOUR PAYMENT SYSTEM</h2>
+
+<input id="name" placeholder="Worker Name">
+
+<input id="mobile" placeholder="Mobile Number">
+
+<input id="work" placeholder="Work Type">
+
+<select id="month">
+<option value="">Select Month</option>
+<option>January</option>
+<option>February</option>
+<option>March</option>
+<option>April</option>
+<option>May</option>
+<option>June</option>
+<option>July</option>
+<option>August</option>
+<option>September</option>
+<option>October</option>
+<option>November</option>
+<option>December</option>
+</select>
+
+<input id="attendance" placeholder="Attendance Example 15+15.3">
+
+<input id="rate" placeholder="Monthly Salary">
+
+<input id="advance" placeholder="Contractor Advance">
+
+<input id="receivedList"
+placeholder="Receiver Advance Example Rajesh-5000/6,Sonu-300">
+
+<input id="paid" placeholder="Paid Amount">
+
+<input id="refund"
+placeholder="Refund Example Suraj-100,Chandan-50">
+
+<h4>Upload Logo</h4>
+<input type="file" id="logoInput">
+
+<h4>Upload Stamp</h4>
+<input type="file" id="stampInput">
+
+<br>
+
+<button onclick="generateSlip()">Generate</button>
+
+<button onclick="completePay()">Complete Pay</button>
+
+<button onclick="shareSlip()">Share</button>
+
+<button onclick="downloadExcel()">Excel</button>
+
+<button onclick="downloadPDF()">PDF</button>
+
+<button onclick="showHistory()">History</button>
+
+<div id="slip"></div>
+
+<div id="historyBox"></div>
+
+</div>
+
+<script>
+
+let slipCounter =
+localStorage.getItem("slipNo") || 1;
+
+let logoData =
+localStorage.getItem("logo") || "";
+
+document.getElementById("logoInput").onchange = e => {
+
+let r = new FileReader();
+
+r.onload = () => {
+
+logoData = r.result;
+
+localStorage.setItem("logo", logoData);
+
+};
+
+r.readAsDataURL(e.target.files[0]);
+
+};
+
+let stampData =
+localStorage.getItem("stamp") || "";
+
+document.getElementById("stampInput").onchange = e => {
+
+let r = new FileReader();
+
+r.onload = () => {
+
+stampData = r.result;
+
+localStorage.setItem("stamp", stampData);
+
+};
+
+r.readAsDataURL(e.target.files[0]);
+
+};function calculate(){
+
+let attendanceInput =
+document.getElementById("attendance").value;
+
+let attendanceParts =
+attendanceInput.split("+");
+
+let totalDays = 0;
+let totalHours = 0;
+
+attendanceParts.forEach(val=>{
+
+let item = val.trim();
+
+if(item){
+
+let parts = item.split(".");
+
+let day = Number(parts[0]) || 0;
+
+let hour = Number(parts[1]) || 0;
+
+totalDays += day;
+totalHours += hour;
+
+}
+
+});
+
+if(totalHours >= 8){
+
+totalDays += Math.floor(totalHours / 8);
+
+totalHours = totalHours % 8;
+
+}
+
+let displayAttendance;
+
+if(totalHours > 0){
+
+displayAttendance =
+parseFloat(totalDays + "." + totalHours);
+
+}else{
+
+displayAttendance = totalDays;
+
+}
+
+let salaryAttendance =
+totalDays + (totalHours / 8);
+
+let monthlyRate =
+Number(document.getElementById("rate").value) || 0;
+
+let total =
+(monthlyRate / 30) * salaryAttendance;
+
+let adv =
+Number(document.getElementById("advance").value) || 0;
+
+let paid =
+Number(document.getElementById("paid").value) || 0;
+
+let list =
+document.getElementById("receivedList").value;
+
+let receiver = 0;
+
+if(list){
+
+list.split(",").forEach(x=>{
+
+let p = x.trim().split("-");
+
+if(p.length==2){
+
+let value = p[1].trim();
+
+let amount = 0;
+
+if(value.includes("/")){
+
+let formula =
+value.split("=")[0].trim();
+
+let parts =
+formula.split("/");
+
+let a =
+Number(parts[0]) || 0;
+
+let b =
+Number(parts[1]) || 1;
+
+amount =
+Number((a / b).toFixed(2));
+
+}else{
+
+amount =
+Number(value) || 0;
+
+}
+
+receiver += amount;
+
+}
+
+});
+
+}
+
+let refundInput =
+document.getElementById("refund").value;
+
+let refundTotal = 0;
+
+let refundDetails = [];
+
+if(refundInput){
+
+refundInput.split(",").forEach(x=>{
+
+let p = x.trim().split("-");
+
+if(p.length==2){
+
+let name = p[0];
+
+let amount =
+Number(p[1]) || 0;
+
+refundTotal += amount;
+
+refundDetails.push({
+name,
+amount
+});
+
+}
+
+});
+
+}
+
+let totalAdvance =
+adv + receiver;
+
+let netBalance =
+total - totalAdvance;
+
+let finalBalance =
+netBalance + refundTotal;
+
+let remaining =
+finalBalance - paid;
+
+return{
+
+attendance:
+displayAttendance,
+
+salaryAttendance,
+
+rate:
+monthlyRate,
+
+total,
+
+adv,
+
+receiver,
+
+totalAdvance,
+
+balance:
+finalBalance,
+
+netBalance,
+
+finalBalance,
+
+refundTotal,
+
+paid,
+
+remaining,
+
+list,
+
+rawAttendance:
+attendanceInput,
+
+hasRefund:
+refundTotal > 0,
+
+refundDetails
+
+};
+
+}function generateSlip(){
+
+let name =
+document.getElementById("name").value || "-";
+
+let mobile =
+document.getElementById("mobile").value || "-";
+
+let work =
+document.getElementById("work").value || "-";
+
+let month =
+document.getElementById("month").value || "-";
+
+let d = calculate();
+
+let rem = Math.round(d.remaining);
+
+let today = new Date();
+
+let date = today.toLocaleDateString();
+
+let slipNo = slipCounter;
+
+localStorage.setItem("slipNo", ++slipCounter);
+
+let statusHTML = "";
+
+if(rem > 0){
+
+statusHTML = `
+<div class="status-box remaining">
+REMAINING ₹${rem}
+</div>`;
+
+}
+
+else if(rem < 0){
+
+statusHTML = `
+<div class="status-box dues">
+DUES ₹${Math.abs(rem)}
+</div>`;
+
+}
+
+else{
+
+statusHTML = `
+<div class="status-box paid">
+✔ COMPLETE ALL PAY
+</div>`;
+
+}
+
+let receiverDetails = "";
+
+if(d.receiver > 0 && d.list){
+
+receiverDetails = `
+<p><b>Receiver Advance:</b>
+₹${d.receiver.toFixed(2)}</p>
+
+${d.list.split(",").map(x=>{
+
+let p = x.trim().split("-");
+
+if(p.length != 2) return "";
+
+let value = p[1].trim();
+
+if(value.includes("/")){
+
+let formula =
+value.split("=")[0].trim();
+
+let parts =
+formula.split("/");
+
+let a =
+Number(parts[0]) || 0;
+
+let b =
+Number(parts[1]) || 1;
+
+let result =
+Number((a / b).toFixed(2));
+
+return `
+<p>• ${p[0]} :
+${formula} = ${result}</p>
+`;
+
+}
+
+return `
+<p>• ${p[0]} :
+₹${Number(value).toFixed(2)}</p>
+`;
+
+}).join("")}
+`;
+
+}
+
+document.getElementById("slip").innerHTML = `
+
+<div class="header">
+
+<img src="${logoData || 'https://via.placeholder.com/60'}">
+
+<h3>LAKSHMI NARASHIMA ENTERPRISES</h3>
+
+</div>
+
+<hr>
+
+<p><b>Slip No:</b> ${slipNo}</p>
+
+<p><b>Date:</b> ${date}</p>
+
+<p><b>Worker Name:</b> ${name}</p>
+
+<p><b>Mobile:</b> ${mobile}</p>
+
+<p><b>Work:</b> ${work}</p>
+
+<p><b>Month:</b> ${month}</p>
+
+<hr>
+
+<p><b>Attendance:</b>
+${d.rawAttendance} = ${d.attendance}</p>
+
+<p><b>Monthly Salary:</b>
+₹${Math.round(d.rate)}</p>
+
+<p><b>Total Salary:</b>
+₹${d.total.toFixed(2)}</p>
+
+<hr>
+
+<p><b>Contractor Advance:</b>
+₹${d.adv.toFixed(2)}</p>
+
+${receiverDetails}
+
+<p><b>Total Advance:</b>
+₹${d.totalAdvance.toFixed(2)}</p>
+${d.hasRefund ? `
+
+<p><b>Net Balance:</b>
+₹${d.netBalance.toFixed(2)}</p>
+
+<p><b>Refundable:</b>
+₹${d.refundTotal.toFixed(2)}</p>
+
+${d.refundDetails.map(x=>`
+
+<p>• ${x.name} :
+₹${x.amount.toFixed(2)}</p>
+
+`).join("")}
+
+<p><b>Final Balance:</b>
+₹${d.finalBalance.toFixed(2)}</p>
+
+` :
+
+`
+
+<p><b>Balance:</b>
+₹${d.netBalance.toFixed(2)}</p>
+
+`
+
+}
+
+<hr>
+
+<p><b>Paid:</b>
+₹${d.paid.toFixed(2)}</p>
+
+${statusHTML}
+
+<div class="sign-box">
+
+<p><b>AUTHORIZED SIGN</b></p>
+
+${stampData ? `<img src="${stampData}" width="100">` : ""}
+
+</div>
+
+<p style="text-align:center;font-size:12px;margin-top:10px;">
+Created by Sachin Kumar
+</p>
+
+`;
+
+saveHistory(name,month,d);
+
+}
+
+function completePay(){
+
+let d = calculate();
+
+document.getElementById("paid").value =
+Number(d.paid + d.remaining).toFixed(2);
+
+generateSlip();
+
+}
+
+function saveHistory(name,month,d){
+
+let h =
+JSON.parse(localStorage.getItem("history")) || [];
+
+h.push({
+
+name,
+
+month,
+
+balance:
+d.balance.toFixed(2),
+
+paid:
+d.paid.toFixed(2)
+
+});
+
+localStorage.setItem(
+"history",
+JSON.stringify(h)
+);
+
+}
+
+function showHistory(){
+
+let h =
+JSON.parse(localStorage.getItem("history")) || [];
+
+let html = "<h3>History</h3>";
+
+h.forEach((x,i)=>{
+
+html += `
+
+<div class="history-item">
+
+${x.name} (${x.month})<br>
+
+Balance: ₹${x.balance}
+|
+Paid: ₹${x.paid}
+
+<br><br>
+
+<button onclick="deleteItem(${i})">
+Delete
+</button>
+
+</div>
+
+`;
+
+});
+
+html += `
+<button onclick="clearAll()">
+Clear All
+</button>`;
+
+document.getElementById("historyBox").innerHTML = html;
+
+}
+
+function deleteItem(i){
+
+let h =
+JSON.parse(localStorage.getItem("history"));
+
+h.splice(i,1);
+
+localStorage.setItem(
+"history",
+JSON.stringify(h)
+);
+
+showHistory();
+
+}
+
+function clearAll(){
+
+localStorage.removeItem("history");
+
+localStorage.setItem("slipNo",1);
+
+slipCounter = 1;
+
+showHistory();
+
+}
+
+async function shareSlip(){
+
+let canvas =
+await html2canvas(
+document.getElementById("slip")
+);
+
+let blob =
+await new Promise(r=>canvas.toBlob(r));
+
+let file = new File(
+[blob],
+"Slip.png",
+{type:"image/png"}
+);
+
+if(
+navigator.canShare &&
+navigator.canShare({files:[file]})
+){
+
+await navigator.share({files:[file]});
+
+}else{
+
+let a =
+document.createElement("a");
+
+a.href =
+URL.createObjectURL(blob);
+
+a.download =
+"Slip.png";
+
+a.click();
+
+}
+
+}
+
+function downloadExcel(){
+
+let h =
+JSON.parse(localStorage.getItem("history")) || [];
+
+let csv =
+"Name,Month,Balance,Paid\n";
+
+h.forEach(x=>{
+
+csv +=
+`${x.name},${x.month},${x.balance},${x.paid}\n`;
+
+});
+
+let blob = new Blob([csv]);
+
+let a =
+document.createElement("a");
+
+a.href =
+URL.createObjectURL(blob);
+
+a.download =
+"history.csv";
+
+a.click();
+
+}
+
+async function downloadPDF(){
+
+const { jsPDF } = window.jspdf;
+
+let pdf =
+new jsPDF();
+
+let canvas =
+await html2canvas(
+document.getElementById("slip")
+);
+
+let img =
+canvas.toDataURL();
+
+pdf.addImage(
+img,
+"PNG",
+10,
+10,
+180,
+0
+);
+
+pdf.save("slip.pdf");
+
+}
+
+</script>
+
+</body>
+</html>
